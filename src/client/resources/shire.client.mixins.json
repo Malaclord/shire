@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "hu.malaclord.shire.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "XaeroFullscreenMapAccessor",
+    "XaeroFullscreenMapMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}

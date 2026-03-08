@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "shire",
+  "version": "${version}",
+  "name": "Shire",
+  "description": "beep boop",
+  "authors": [],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/shire/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "hu.malaclord.shire.client.ShireClient"
+    ],
+    "main": [
+      "hu.malaclord.shire.Shire"
+    ]
+  },
+  "mixins": [
+    "shire.mixins.json",
+    {
+      "config": "shire.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "xaeroworldmap":  ">=${xaeroworldmap_version}"
+  }
+}
