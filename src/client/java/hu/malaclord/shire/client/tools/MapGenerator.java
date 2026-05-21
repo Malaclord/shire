@@ -5,16 +5,16 @@ import hu.malaclord.shire.client.util.SimpleStructure;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.MapColor;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Pair;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.MapColor;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.Tuple;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.core.Vec3i;
 import org.joml.Vector2i;
 import org.joml.Vector3d;
 
@@ -28,13 +28,13 @@ public class MapGenerator {
 
     private final Object2ObjectMap<Vec3i, BlockState> blocks = new Object2ObjectOpenHashMap<>();
     private static final Object2ObjectMap<MapColor, Set<Block>> MAP_COLOR_BLOCKS = new Object2ObjectOpenHashMap<>();
-    private static final Object2ObjectMap<Vector3d, Pair<MapColor, MapColor.Brightness>> MAP_COLORS = new Object2ObjectOpenHashMap<>();
+    private static final Object2ObjectMap<Vector3d, Tuple<MapColor, MapColor.Brightness>> MAP_COLORS = new Object2ObjectOpenHashMap<>();
 
     static {
         ClientLifecycleEvents.CLIENT_STARTED.register(e -> {
-            Registries.BLOCK.getEntrySet().forEach(registryKeyBlockEntry -> {
+            BuiltInRegistries.BLOCK.entrySet().forEach(registryKeyBlockEntry -> {
                 var block = registryKeyBlockEntry.getValue();
-                var color = block.getDefaultMapColor();
+                var color = block.defaultMapColor();
 
                 Set<Block> blockSet;
 
@@ -52,20 +52,20 @@ public class MapGenerator {
 
             MAP_COLOR_BLOCKS.forEach(((color, b) -> {
                 brightnesses.forEach(brightness -> {
-                    var colorInt = color.getRenderColor(brightness);
+                    var colorInt = color.calculateARGBColor(brightness);
 
-                    var colorRGB = new int[]{ColorHelper.getRed(colorInt), ColorHelper.getGreen(colorInt), ColorHelper.getBlue(colorInt)};
+                    var colorRGB = new int[]{ARGB.red(colorInt), ARGB.green(colorInt), ARGB.blue(colorInt)};
 
                     var colorOkLCH = OklchColor.rgbToOklch(colorRGB[0], colorRGB[1], colorRGB[2]);
-                    var colorOkLAB = new Vector3d(colorOkLCH[0], colorOkLCH[1] * MathHelper.cos(colorOkLCH[2]), colorOkLCH[1] * MathHelper.sin(colorOkLCH[2]));
+                    var colorOkLAB = new Vector3d(colorOkLCH[0], colorOkLCH[1] * Mth.cos(colorOkLCH[2]), colorOkLCH[1] * Mth.sin(colorOkLCH[2]));
 
-                    MAP_COLORS.put(colorOkLAB, new Pair<>(color, brightness));
+                    MAP_COLORS.put(colorOkLAB, new Tuple<>(color, brightness));
                 });
             }));
         });
     }
 
-    public Pair<MapColor, MapColor.Brightness> getClosestColor(Vector3d okLab) {
+    public Tuple<MapColor, MapColor.Brightness> getClosestColor(Vector3d okLab) {
         return MAP_COLORS.entrySet().stream().min((a, b) -> {
             return (int) Math.signum(a.getKey().distance(okLab) - b.getKey().distance(okLab));
         }).map(Map.Entry::getValue).orElse(null);
@@ -99,13 +99,13 @@ public class MapGenerator {
 
         final double widthRatio = (double) imageWidth / mapsWidth;
         final double heightRatio = (double) imageHeight / mapsHeight;
-        final Object2ObjectMap<Vector2i, Pair<MapColor, MapColor.Brightness>> requiredMapColors = new Object2ObjectOpenHashMap<>();
+        final Object2ObjectMap<Vector2i, Tuple<MapColor, MapColor.Brightness>> requiredMapColors = new Object2ObjectOpenHashMap<>();
 
         for (int x = 0; x < mapsWidth; x++) for (int y = 0; y < mapsHeight; y++) {
-            var colorInt = image.getColorArgb((int)(x*widthRatio), (int)(y*heightRatio));
-            var colorRGB = new int[]{ColorHelper.getRed(colorInt), ColorHelper.getGreen(colorInt), ColorHelper.getBlue(colorInt)};
+            var colorInt = image.getPixel((int)(x*widthRatio), (int)(y*heightRatio));
+            var colorRGB = new int[]{ARGB.red(colorInt), ARGB.green(colorInt), ARGB.blue(colorInt)};
             var colorOkLCH = OklchColor.rgbToOklch(colorRGB[0], colorRGB[1], colorRGB[2]);
-            var colorOkLAB = new Vector3d(colorOkLCH[0], colorOkLCH[1] * MathHelper.cos(colorOkLCH[2]), colorOkLCH[1] * MathHelper.sin(colorOkLCH[2]));
+            var colorOkLAB = new Vector3d(colorOkLCH[0], colorOkLCH[1] * Mth.cos(colorOkLCH[2]), colorOkLCH[1] * Mth.sin(colorOkLCH[2]));
 
             var closestMapColor = getClosestColor(colorOkLAB);
 
@@ -123,8 +123,8 @@ public class MapGenerator {
                 var color = requiredMapColors.get(new Vector2i(x, y));
                 if (color == null) continue;
 
-                var mapColor = color.getLeft();
-                var brightness = color.getRight();
+                var mapColor = color.getA();
+                var brightness = color.getB();
 
                 var blockOptional = MAP_COLOR_BLOCKS.get(mapColor).stream().findFirst();
                 if (blockOptional.isEmpty()) continue;
@@ -139,7 +139,7 @@ public class MapGenerator {
 
                 int level = previousLevel+offset;
 
-                blocks.put(new Vec3i(x, level, y), block.getDefaultState());
+                blocks.put(new Vec3i(x, level, y), block.defaultBlockState());
 
                 previousLevel = level;
             }

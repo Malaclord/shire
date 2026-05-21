@@ -3,12 +3,12 @@ package hu.malaclord.shire.client.config;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -54,14 +54,14 @@ public class Config {
                                     (ctx) -> {
                                         giveFeedback(
                                                 ctx,
-                                                Text.literal(configOption.name).setStyle(
-                                                    Style.EMPTY.withColor(Formatting.AQUA).withUnderline(true)
+                                                Component.literal(configOption.name).setStyle(
+                                                    Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
                                                 )
-                                                .append(Text.literal(" = ").setStyle(
-                                                        Style.EMPTY.withUnderline(false).withColor(Formatting.GRAY))
+                                                .append(Component.literal(" = ").setStyle(
+                                                        Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GRAY))
                                                 )
-                                                .append(Text.literal(configOption.formatted()).setStyle(
-                                                        Style.EMPTY.withUnderline(false).withColor(Formatting.GREEN)
+                                                .append(Component.literal(configOption.formatted()).setStyle(
+                                                        Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GREEN)
                                                         )
                                                 )
                                         );
@@ -77,14 +77,14 @@ public class Config {
 
                                             giveFeedback(
                                                     ctx,
-                                                    Text.literal(configOption.name).setStyle(
-                                                                    Style.EMPTY.withColor(Formatting.AQUA).withUnderline(true)
+                                                    Component.literal(configOption.name).setStyle(
+                                                                    Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
                                                             )
-                                                            .append(Text.literal(" has been set to value ").setStyle(
-                                                                    Style.EMPTY.withUnderline(false).withColor(Formatting.GRAY))
+                                                            .append(Component.literal(" has been set to value ").setStyle(
+                                                                    Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GRAY))
                                                             )
-                                                            .append(Text.literal(configOption.formatted()).setStyle(
-                                                                            Style.EMPTY.withUnderline(false).withColor(Formatting.GREEN)
+                                                            .append(Component.literal(configOption.formatted()).setStyle(
+                                                                            Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GREEN)
                                                                     )
                                                             )
                                             );
@@ -100,14 +100,14 @@ public class Config {
 
                                         giveFeedback(
                                                 ctx,
-                                                Text.literal(configOption.name).setStyle(
-                                                                Style.EMPTY.withColor(Formatting.AQUA).withUnderline(true)
+                                                Component.literal(configOption.name).setStyle(
+                                                                Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
                                                         )
-                                                        .append(Text.literal(" has been reset to default value ").setStyle(
-                                                                Style.EMPTY.withUnderline(false).withColor(Formatting.GRAY))
+                                                        .append(Component.literal(" has been reset to default value ").setStyle(
+                                                                Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GRAY))
                                                         )
-                                                        .append(Text.literal(configOption.formatted()).setStyle(
-                                                                        Style.EMPTY.withUnderline(false).withColor(Formatting.GREEN)
+                                                        .append(Component.literal(configOption.formatted()).setStyle(
+                                                                        Style.EMPTY.withUnderlined(false).withColor(ChatFormatting.GREEN)
                                                                 )
                                                         )
                                         );
@@ -120,25 +120,25 @@ public class Config {
                                     (ctx) -> {
                                         giveFeedback(
                                                 ctx,
-                                                Text.empty().append(
-                                                        Text.literal(configOption.name).setStyle(
-                                                                Style.EMPTY.withColor(Formatting.AQUA).withUnderline(true)
+                                                Component.empty().append(
+                                                        Component.literal(configOption.name).setStyle(
+                                                                Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
                                                         )
                                                 ).append(
                                                         "\n"
                                                 ).append(
-                                                        Text.literal(configOption.description != null ? configOption.description : "No description").setStyle(
-                                                                Style.EMPTY.withColor(Formatting.GRAY)
+                                                        Component.literal(configOption.description != null ? configOption.description : "No description").setStyle(
+                                                                Style.EMPTY.withColor(ChatFormatting.GRAY)
                                                         )
                                                 ).append(
                                                         "\n"
                                                 ).append(
-                                                        Text.literal("default = ").setStyle(
-                                                                Style.EMPTY.withColor(Formatting.GRAY)
+                                                        Component.literal("default = ").setStyle(
+                                                                Style.EMPTY.withColor(ChatFormatting.GRAY)
                                                         )
                                                 ).append(
-                                                        Text.literal(configOption.formattedDefault()).setStyle(
-                                                                Style.EMPTY.withColor(Formatting.GREEN)
+                                                        Component.literal(configOption.formattedDefault()).setStyle(
+                                                                Style.EMPTY.withColor(ChatFormatting.GREEN)
                                                         )
                                                 )
                                         );
@@ -209,14 +209,14 @@ public class Config {
 
     }
 
-    public static void giveFeedback(CommandContext<?> ctx, Text feedback) {
+    public static void giveFeedback(CommandContext<?> ctx, Component feedback) {
         var source = ctx.getSource();
         var input = "/"+ctx.getInput();
 
-        var full = Text.empty().append(Text.literal(input+"\n").setStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(Text.of("Click to suggest."))).withClickEvent(new ClickEvent.SuggestCommand(input)).withColor(Formatting.DARK_GRAY).withItalic(true))).append(feedback);
+        var full = Component.empty().append(Component.literal(input+"\n").setStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to suggest."))).withClickEvent(new ClickEvent.SuggestCommand(input)).withColor(ChatFormatting.DARK_GRAY).withItalic(true))).append(feedback);
 
-        if (source instanceof ServerCommandSource) {
-            ((ServerCommandSource) source).sendMessage(full);
+        if (source instanceof CommandSourceStack) {
+            ((CommandSourceStack) source).sendSystemMessage(full);
         } else if (source instanceof FabricClientCommandSource) {
             ((FabricClientCommandSource) source).sendFeedback(full);
         }

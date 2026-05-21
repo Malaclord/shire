@@ -1,7 +1,7 @@
 package hu.malaclord.shire.client.tools;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 
 import java.util.ArrayList;
@@ -19,7 +19,7 @@ public class Tools {
 
     public static LiteralArgumentBuilder<FabricClientCommandSource> getCommand() {
 
-        var toolsCommand = ClientCommandManager.literal("tool");
+        var toolsCommand = ClientCommands.literal("tool");
         tools.forEach(tool -> tool.getCommand().ifPresent(toolsCommand::then));
 
         return toolsCommand;

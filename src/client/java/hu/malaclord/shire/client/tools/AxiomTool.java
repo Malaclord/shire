@@ -4,25 +4,16 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandExceptionType;
 import com.moulberry.axiom.Axiom;
-import com.moulberry.axiom.AxiomClient;
 import com.moulberry.axiom.blueprint.Blueprint;
 import com.moulberry.axiom.blueprint.BlueprintHeader;
 import com.moulberry.axiom.blueprint.BlueprintIo;
-import com.moulberry.axiom.blueprint.RawBlueprint;
-import com.moulberry.axiom.editor.windows.clipboard.BlueprintBrowserWindow;
-import com.moulberry.axiom.editor.windows.clipboard.BlueprintDirectory;
-import com.moulberry.axiom.editor.windows.clipboard.BlueprintDirectoryLoader;
-import com.moulberry.axiom.packets.blueprint.AxiomServerboundUploadBlueprint;
 import com.moulberry.axiom.render.regions.ChunkedBlockRegion;
 import hu.malaclord.shire.client.ShireClient;
-import hu.malaclord.shire.client.integration.AxiomUtils;
 import hu.malaclord.shire.client.util.SimpleStructure;
 import it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.client.texture.NativeImage;
+import com.mojang.blaze3d.platform.NativeImage;
 
 import javax.swing.*;
 import java.io.*;
@@ -33,34 +24,38 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
+
+
 public class AxiomTool extends Tool {
     @Override
     public Optional<LiteralArgumentBuilder<FabricClientCommandSource>> getCommand() {
         if (!ShireClient.INSTANCE.axiomInstalled) return Optional.empty();
 
 
-        return Optional.of(ClientCommandManager.literal("axiom").then(
-                ClientCommandManager.literal("map").then(
-                        ClientCommandManager.argument("width", IntegerArgumentType.integer(1)).then(
-                                ClientCommandManager.argument("height", IntegerArgumentType.integer(1)).then(
-                                        ClientCommandManager.literal("instant").then(
-                                                ClientCommandManager.literal("file").then(
-                                                        ClientCommandManager.argument("path", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.INSTANT, FileMode.FILE_PICKER))
+        return Optional.of(literal("axiom").then(
+                literal("map").then(
+                        argument("width", IntegerArgumentType.integer(1)).then(
+                                argument("height", IntegerArgumentType.integer(1)).then(
+                                        literal("instant").then(
+                                                literal("file").then(
+                                                        argument("path", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.INSTANT, FileMode.FILE_PICKER))
                                                 )
                                         ).then(
-                                                ClientCommandManager.literal("url").then(
-                                                        ClientCommandManager.argument("url", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.INSTANT, FileMode.URL))
+                                                literal("url").then(
+                                                        argument("url", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.INSTANT, FileMode.URL))
                                                 )
                                         )
                                 ).then(
-                                        ClientCommandManager.literal("blueprint").then(
-                                                ClientCommandManager.argument("name", StringArgumentType.string()).then(
-                                                        ClientCommandManager.literal("file").then(
-                                                                ClientCommandManager.argument("path", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.BLUEPRINT, FileMode.FILE_PICKER))
+                                        literal("blueprint").then(
+                                                argument("name", StringArgumentType.string()).then(
+                                                        literal("file").then(
+                                                                argument("path", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.BLUEPRINT, FileMode.FILE_PICKER))
                                                         )
                                                 ).then(
-                                                        ClientCommandManager.literal("url").then(
-                                                                ClientCommandManager.argument("url", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.BLUEPRINT, FileMode.URL))
+                                                        literal("url").then(
+                                                                argument("url", StringArgumentType.string()).executes(ctx -> executeMap(ctx, OutputMode.BLUEPRINT, FileMode.URL))
                                                         )
                                                 )
                                         )
@@ -145,7 +140,7 @@ public class AxiomTool extends Tool {
         };
 
         try (Blueprint blueprint = createBlueprint(structure, new BlueprintHeader(
-                name, context.getSource().getPlayer().getStringifiedName(), List.of(), 0, 0, false, structure.getBlocks().size(), true
+                name, context.getSource().getPlayer().getPlainTextName(), List.of(), 0, 0, false, structure.getBlocks().size(), true
         ))) {
             Path bluePrintPath = Axiom.getInstance().getBlueprintDirectory().resolve("shire_maps").resolve(name+".bp");
             Files.createDirectories(bluePrintPath.getParent());
@@ -154,8 +149,6 @@ public class AxiomTool extends Tool {
             OutputStream outputStream = new FileOutputStream(bluePrintPath.toFile());
 
             BlueprintIo.write(outputStream, blueprint.header(), new NativeImage(1, 1, true), blueprint.blockRegion(), new Long2ObjectArrayMap<>(), null);
-        } catch (FileNotFoundException e) {
-            throw new RuntimeException(e);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

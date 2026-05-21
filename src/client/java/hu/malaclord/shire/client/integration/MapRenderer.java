@@ -6,54 +6,61 @@ import com.mojang.blaze3d.textures.FilterMode;
 import hu.malaclord.shire.client.ShireClient;
 import hu.malaclord.shire.client.util.Couple;
 import hu.malaclord.shire.client.util.StringUtils;
+import hu.malaclord.shire.client.web.model.DynmapPlayer;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.render.state.ItemGuiElementRenderState;
-import net.minecraft.client.gui.render.state.TextGuiElementRenderState;
-import net.minecraft.client.gui.render.state.TexturedQuadGuiElementRenderState;
-import net.minecraft.client.render.*;
-import net.minecraft.client.render.item.KeyedItemRenderState;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.client.texture.TextureSetup;
-import net.minecraft.client.util.math.Rect2i;
-import net.minecraft.item.ItemDisplayContext;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.renderer.state.gui.GuiTextRenderState;
+import net.minecraft.client.renderer.texture.Dumpable;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.ColorHelper;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
-import net.minecraft.world.chunk.ChunkStatus;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
 
 public class MapRenderer {
     public static final MapRenderer INSTANCE = new MapRenderer();
-    private Object2ObjectMap<Couple<Integer>, TrainMapRegion> regions = new Object2ObjectOpenHashMap<>();
+    private final Object2ObjectMap<Couple<Integer>, TrainMapRegion> regions = new Object2ObjectOpenHashMap<>();
     private final List<MapMarker> markers = new ArrayList<>();
-    private static final int WHITE = ColorHelper.fromFloats(1,1,1,1);
+    private List<MapMarker> players = new ArrayList<>();
+    private static final int WHITE = ARGB.colorFromFloat(1,1,1,1);
     public static final int REGION_WIDTH = 512, REGION_HEIGHT = 512;
     private final Object2ObjectMap<Couple<Integer>, FillerChunkState> fillerChunks = new Object2ObjectOpenHashMap<>();
-    private NativeImageBackedTexture chunkTexture;
-    private Identifier chunkTextureIdentifier;
+    private DynamicTexture chunkTexture;
+
+    private final Matrix3x2f renderPose = new Matrix3x2f();
 
     public enum FillerChunkState {
-        FILLED(ColorHelper.fromFloats(.5f, 0, 1, 0)),
-        WAITING(ColorHelper.fromFloats(.5f, 0, 0, 1)),
-        BLOCKING(ColorHelper.fromFloats(.5f, 1, 0, 0));
+        FILLED(ARGB.colorFromFloat(.5f, 0, 1, 0)),
+        WAITING(ARGB.colorFromFloat(.5f, 0, 0, 1)),
+        BLOCKING(ARGB.colorFromFloat(.5f, 1, 0, 0));
         public final int color;
 
         FillerChunkState(int i) {
@@ -71,14 +78,35 @@ public class MapRenderer {
         var chunkTextureName = "map/chunk";
 
         NativeImage image = new NativeImage(1, 1, true);
-        image.setColor(0, 0, WHITE);
-        chunkTexture = new NativeImageBackedTexture(() -> chunkTextureName, image);
-        chunkTextureIdentifier = Identifier.of("shire", chunkTextureName);
+        image.setPixelABGR(0, 0, WHITE);
+        chunkTexture = new DynamicTexture(() -> chunkTextureName, image);
+        Identifier chunkTextureIdentifier = Identifier.fromNamespaceAndPath("shire", chunkTextureName);
 
         chunkTexture.upload();
 
-        MinecraftClient.getInstance().getTextureManager().registerTexture(chunkTextureIdentifier, chunkTexture);
+        Minecraft.getInstance().getTextureManager().register(chunkTextureIdentifier, chunkTexture);
     }
+
+    public void updatePlayers() {
+        ShireClient.WEB.dynmapService.repository.fetchPlayers().thenAccept(players -> {
+            List<MapMarker> playerMarkers = new ArrayList<>();
+            for (DynmapPlayer player: players) {
+                playerMarkers.add(new MapMarker(
+                        (int)player.x(),
+                        (int)player.z(),
+                        player.name(),
+                        "",
+                        null,
+                        null,
+                        MapMarkerType.PLAYER
+                ));
+            }
+
+            this.players = playerMarkers;
+        });
+    }
+
+    private final Supplier<Holder.Reference<Item>> barrierSupplier = () -> BuiltInRegistries.ITEM.createIntrusiveHolder(Items.BARRIER);
 
     public void reload() {
         synchronized (new Object()) {
@@ -91,13 +119,13 @@ public class MapRenderer {
             if (markerSets.containsKey(stationsKey)) {
                 var markerSet = markerSets.get(stationsKey);
 
-                ItemStack stack = Registries.ITEM.get(
-                        Identifier.of(ShireClient.CONFIG.xaeroRailMapStationsItem.get())
-                ).getDefaultStack();
+                ItemStack stack = BuiltInRegistries.ITEM.get(
+                        Identifier.parse(ShireClient.CONFIG.xaeroRailMapStationsItem.get())
+                ).orElseGet(barrierSupplier).value().getDefaultInstance();
 
                 markerSet.markers().forEach((name, dynmapMarker) -> {
                     markers.add(new MapMarker(
-                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removeSuffix(dynmapMarker.label(), "station").trim(), StringUtils.removePrefix(name, "stn_").toUpperCase(), stack, MapMarkerType.STATION
+                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removeSuffix(dynmapMarker.label(), "station").trim(), StringUtils.removePrefix(name, "stn_").toUpperCase(), stack, null, MapMarkerType.STATION
                     ));
                 });
             }
@@ -105,13 +133,13 @@ public class MapRenderer {
             if (markerSets.containsKey(warpsKey)) {
                 var markerSet = markerSets.get(warpsKey);
 
-                ItemStack stack = Registries.ITEM.get(
-                        Identifier.of(ShireClient.CONFIG.xaeroRailMapWarpsItem.get())
-                ).getDefaultStack();
+                ItemStack stack = BuiltInRegistries.ITEM.get(
+                        Identifier.parse(ShireClient.CONFIG.xaeroRailMapWarpsItem.get())
+                ).orElseGet(barrierSupplier).value().getDefaultInstance();
 
                 markerSet.markers().forEach((name, dynmapMarker) -> {
                     markers.add(new MapMarker(
-                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removePrefix(dynmapMarker.label(), "/warp").trim(), StringUtils.removePrefix(name, "Nippopolis/").toUpperCase(), stack, MapMarkerType.WARP
+                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removePrefix(dynmapMarker.label(), "/warp").trim(), StringUtils.removePrefix(name, "Nippopolis/").toUpperCase(), stack, null, MapMarkerType.WARP
                     ));
                 });
             }
@@ -123,7 +151,7 @@ public class MapRenderer {
                 linesMarkerSet.lines().forEach((name, line) -> {
                     int color = Integer.parseInt(StringUtils.removePrefix(line.color(), "#"), 16);
 
-                    int finalColor = ColorHelper.fromAbgr(color+(255 << 24));
+                    int finalColor = ARGB.fromABGR(color+(255 << 24));
 
                     for (int i = 0; i < line.x().size()-1; i++) {
                         int x1 = line.x().get(i);
@@ -136,8 +164,6 @@ public class MapRenderer {
                     }
                 });
             }
-
-
         }
     }
 
@@ -161,19 +187,19 @@ public class MapRenderer {
         fillerChunks.clear();
     }
 
-    private static final BiFunction<Identifier, Boolean, RenderLayer> TRAIN_MAP = Util.memoize(
-            (id, linearFiltering) -> RenderLayer.of("shire:train_map",
+    private static final BiFunction<Identifier, Boolean, RenderType> TRAIN_MAP = Util.memoize(
+            (id, linearFiltering) -> RenderType.create("shire:train_map",
                     RenderSetup.builder(
                             RenderPipelines.GUI_TEXTURED
-                    ).build()
+                    ).createRenderSetup()
             )
     );
 
-    private static final BiFunction<Identifier, Boolean, RenderLayer> TEXT = Util.memoize(
-            (texture, b) -> RenderLayer.of("text", RenderSetup.builder(RenderPipelines.RENDERTYPE_TEXT).texture("Sampler0",texture).useLightmap().expectedBufferSize(786432).build())
+    private static final BiFunction<Identifier, Boolean, RenderType> TEXT = Util.memoize(
+            (texture, b) -> RenderType.create("text", RenderSetup.builder(RenderPipelines.TEXT).withTexture("Sampler0",texture).useLightmap().bufferSize(786432).createRenderSetup())
     );
 
-    public RegistryKey<World> world;
+    public ResourceKey<Level> world;
     private double scale = 0.0;
     private int stationNameColor = 0;
     private int railwayLineColor = 0;
@@ -184,19 +210,21 @@ public class MapRenderer {
     double railwayLineFadeOutStart = 0.25;
     double railwayLineFadeOutEnd = 0.5;
 
-    public void render(DrawContext context, Rect2i bounds, double scale) {
+    public void render(GuiGraphicsExtractor context, Rect2i bounds, double scale) {
         this.scale = scale;
+
+        renderPose.set(context.pose());
 
         stationNameFadeOutStart = ShireClient.CONFIG.xaeroRailMapStationsFadeStart.get();
         stationNameFadeOutEnd   = ShireClient.CONFIG.xaeroRailMapStationsFadeEnd  .get();
         railwayLineFadeOutStart = ShireClient.CONFIG.xaeroRailMapLinesFadeStart   .get();
         railwayLineFadeOutEnd   = ShireClient.CONFIG.xaeroRailMapLinesFadeEnd     .get();
 
-        stationNameColor = ColorHelper.whiteWithAlpha(
+        stationNameColor = ARGB.white(
                 scale > stationNameFadeOutEnd ? 255 : (int)(((scale-stationNameFadeOutStart)/(stationNameFadeOutEnd-stationNameFadeOutStart)) * 255)
         );
 
-        railwayLineColor = ColorHelper.whiteWithAlpha(
+        railwayLineColor = ARGB.white(
                 scale > railwayLineFadeOutEnd ? 255 : (int)(((scale-railwayLineFadeOutStart)/(railwayLineFadeOutEnd-railwayLineFadeOutStart)) * 255)
         );
 
@@ -213,32 +241,38 @@ public class MapRenderer {
             marker.draw(context);
         });
 
+        players.forEach(marker -> {
+            if (marker.canBeSkipped(bounds)) return;
+
+            marker.draw(context);
+        });
+
         fillerChunks.forEach((chunk, state) -> {
             drawChunk(context, chunk, state);
         });
     }
 
-    private void drawChunk(DrawContext context, Couple<Integer> chunk, FillerChunkState state) {
-        context.state.addSimpleElement(
-                new TexturedQuadGuiElementRenderState(
+    private void drawChunk(GuiGraphicsExtractor context, Couple<Integer> chunk, FillerChunkState state) {
+        context.guiRenderState.addGuiElement(
+                new BlitRenderState(
                         RenderPipelines.GUI_TEXTURED,
-                        TextureSetup.of(chunkTexture.getGlTextureView(), chunkTexture.getSampler()),
-                        new Matrix3x2f(context.getMatrices()),
+                        TextureSetup.singleTexture(chunkTexture.getTextureView(), chunkTexture.getSampler()),
+                        renderPose,
                         chunk.left*16, chunk.right*16,
                         chunk.left*16+16, chunk.right*16+16,
                         0, 1, 0, 1,
                         state.color,
-                        context.scissorStack.peekLast()
+                        context.scissorStack.peek()
                 )
         );
     }
 
     private void setPixel(int x, int z, int color) {
         var region = getOrCreateAt(x, z);
-        x = MathHelper.floorMod(x, REGION_WIDTH);
-        z = MathHelper.floorMod(z, REGION_HEIGHT);
+        x = Mth.positiveModulo(x, REGION_WIDTH);
+        z = Mth.positiveModulo(z, REGION_HEIGHT);
 
-        region.getImage().setColor(x, z, color);
+        region.getImage().setPixelABGR(x, z, color);
     }
 
     private void drawLine(int x1, int z1, int x2, int z2, int radius, int color) {
@@ -257,7 +291,7 @@ public class MapRenderer {
     }
 
     private Couple<Integer> toRegionKey(int x, int z) {
-        return Couple.create(MathHelper.floor(x / (float) REGION_WIDTH), MathHelper.floor(z / (float) REGION_HEIGHT));
+        return Couple.create(Mth.floor(x / (float) REGION_WIDTH), Mth.floor(z / (float) REGION_HEIGHT));
     }
 
     private TrainMapRegion getOrCreateAt(int x, int z) {
@@ -309,7 +343,8 @@ public class MapRenderer {
 
     public enum MapMarkerType {
         STATION,
-        WARP
+        WARP,
+        PLAYER
     }
 
     public class MapMarker {
@@ -318,88 +353,96 @@ public class MapRenderer {
         private final String name;
         private final String label;
 
-        private final OrderedText nameText;
+        private final FormattedCharSequence nameText;
+        @Nullable
         private final ItemStack itemStack;
+        @Nullable
+        private final Dumpable texture;
         private final MapMarkerType type;
 
-        public MapMarker(int x, int z, String name, String label, ItemStack itemStack, MapMarkerType type) {
+        public MapMarker(int x, int z, String name, String label, @Nullable ItemStack itemStack, @Nullable Dumpable texture, MapMarkerType type) {
             this.x = x;
             this.z = z;
             this.name = name;
             this.label = label;
             this.type = type;
 
-            nameText = Text.literal(name).asOrderedText();
+            nameText = FormattedCharSequence.forward(name, Style.EMPTY);
             this.itemStack = itemStack;
+            this.texture = texture;
         }
 
         private int getNameWidth() {
-            return MinecraftClient.getInstance().textRenderer.getWidth(nameText);
+            return Minecraft.getInstance().font.width(nameText);
         }
 
         private boolean canBeSkipped(Rect2i bounds) {
             return switch (type) {
                 case STATION -> !ShireClient.CONFIG.xaeroRailMapStationsShow.get();
                 case WARP -> !ShireClient.CONFIG.xaeroRailMapWarpsShow.get();
+                case PLAYER -> !ShireClient.CONFIG.xaeroRailMapPlayersShow.get();
             };
         }
 
-        private void draw(DrawContext ctx) {
+        private void draw(GuiGraphicsExtractor ctx) {
             if (scale < railwayLineFadeOutStart) return;
 
-            KeyedItemRenderState keyedItemRenderState = new KeyedItemRenderState();
-            var client = MinecraftClient.getInstance();
+            TrackingItemStackRenderState keyedItemRenderState = new TrackingItemStackRenderState();
+            var client = Minecraft.getInstance();
+            renderPose.set(ctx.pose());
 
-            client.getItemModelManager().clearAndUpdate(keyedItemRenderState, itemStack, ItemDisplayContext.GUI, client.world, client.player, 0);
             try {
-                ctx.state.addItem(new ItemGuiElementRenderState(
-                        itemStack.getItem().getName().toString(),
-                        new Matrix3x2f(ctx.getMatrices()),
-                        keyedItemRenderState,
-                        x-8, z-8,
-                        ctx.scissorStack.peekLast()
-                ));
+                if (itemStack != null) {
+                    client.getItemModelResolver().updateForTopItem(keyedItemRenderState, itemStack, ItemDisplayContext.GUI, client.level, client.player, 0);
+                    ctx.guiRenderState.addItem(new GuiItemRenderState(
+                            renderPose,
+                            keyedItemRenderState,
+                            x - 8, z - 8,
+                            ctx.scissorStack.peek()
+                    ));
+                }
             } catch (Throwable ignored) {
 
             }
 
+
             if (scale < stationNameFadeOutStart) return;
 
-            ctx.state.addText(
-                    new TextGuiElementRenderState(
-                            MinecraftClient.getInstance().textRenderer,
+            ctx.guiRenderState.addText(
+                    new GuiTextRenderState(
+                            Minecraft.getInstance().font,
                             nameText,
-                            new Matrix3x2f(ctx.getMatrices()),
+                            renderPose,
                             x-getNameWidth()/2, z+8,
                             stationNameColor,
                             stationNameColor,
                             true,
                             false,
-                            ctx.scissorStack.peekLast()
+                            ctx.scissorStack.peek()
                     )
             );
 
-            if (ShireClient.CONFIG.debug.get()) ctx.state.addText(
-                    new TextGuiElementRenderState(
-                            MinecraftClient.getInstance().textRenderer,
-                            Text.of(String.valueOf(scale > 1 ? 255 : (int)(((scale-0.5)*2) * 255) )).asOrderedText(),
-                            new Matrix3x2f(ctx.getMatrices()),
+            if (ShireClient.CONFIG.debug.get()) ctx.guiRenderState.addText(
+                    new GuiTextRenderState(
+                            Minecraft.getInstance().font,
+                            FormattedCharSequence.forward(String.valueOf(scale > 1 ? 255 : (int)(((scale-0.5)*2) * 255) ), Style.EMPTY),
+                            renderPose,
                             x-getNameWidth()/2, z+16,
                             WHITE,
                             WHITE,
                             true,
                             false,
-                            ctx.scissorStack.peekLast()
+                            ctx.scissorStack.peek()
                     )
             );
         }
     }
 
     private class TrainMapRegion implements AutoCloseable {
-        private final NativeImageBackedTexture texture;
-        private RenderLayer layer;
+        private final DynamicTexture texture;
+        private final RenderType layer;
         private boolean requiresUpload;
-        private Rect2i bounds;
+        private final Rect2i bounds;
 
         private boolean untouched;
         private final Couple<Integer> regionKey;
@@ -409,14 +452,14 @@ public class MapRenderer {
         public TrainMapRegion(Couple<Integer> regionKey) {
             this.regionKey = regionKey;
 
-            var texManager = MinecraftClient.getInstance().getTextureManager();
+            var texManager = Minecraft.getInstance().getTextureManager();
             untouched = false;
             requiresUpload = true;
             var name = "shire_trainmap/" + regionKey.left + "_" + regionKey.right;
 
-            texture = new NativeImageBackedTexture(name, REGION_WIDTH, REGION_HEIGHT, true);
-            identifier = Identifier.of("shire", name);
-            texManager.registerTexture(identifier, texture);
+            texture = new DynamicTexture(name, REGION_WIDTH, REGION_HEIGHT, true);
+            identifier = Identifier.fromNamespaceAndPath("shire", name);
+            texManager.register(identifier, texture);
 
             layer = TRAIN_MAP.apply(identifier, false);
 
@@ -434,10 +477,10 @@ public class MapRenderer {
         public NativeImage getImage() {
             untouched = false;
             requiresUpload = true;
-            return texture.getImage();
+            return texture.getPixels();
         }
 
-        public void draw(DrawContext ctx) {
+        public void draw(GuiGraphicsExtractor ctx) {
             if (requiresUpload) {
                 requiresUpload = false;
                 texture.upload();
@@ -446,37 +489,37 @@ public class MapRenderer {
             int x = regionKey.left*REGION_WIDTH;
             int z = regionKey.right*REGION_HEIGHT;
 
-            ctx.state.addSimpleElement(
-                    new TexturedQuadGuiElementRenderState(
-                            layer.getRenderPipeline(),
-                            TextureSetup.of(texture.getGlTextureView(),
-                                    RenderSystem.getSamplerCache().get(
+            ctx.guiRenderState.addGuiElement(
+                    new BlitRenderState(
+                            layer.pipeline(),
+                            TextureSetup.singleTexture(texture.getTextureView(),
+                                    RenderSystem.getSamplerCache().getSampler(
                                             AddressMode.REPEAT,
                                             AddressMode.REPEAT,
                                             FilterMode.NEAREST,
                                             FilterMode.NEAREST,
                                             false)
                             ),
-                            new Matrix3x2f(ctx.getMatrices()),
+                            renderPose,
                             x, z,
                             x + REGION_WIDTH, z + REGION_HEIGHT,
                             0, 1, 0, 1,
                             railwayLineColor,
-                            ctx.scissorStack.peekLast()
+                            ctx.scissorStack.peek()
                     )
             );
 
-            if (ShireClient.CONFIG.debug.get()) ctx.state.addText(
-                    new TextGuiElementRenderState(
-                            MinecraftClient.getInstance().textRenderer,
-                            Text.of(regionKey.left + ", " + regionKey.right).asOrderedText(),
-                            new Matrix3x2f(ctx.getMatrices()),
+            if (ShireClient.CONFIG.debug.get()) ctx.guiRenderState.addText(
+                    new GuiTextRenderState(
+                            Minecraft.getInstance().font,
+                            FormattedCharSequence.forward(regionKey.left + ", " + regionKey.right, Style.EMPTY),
+                            renderPose,
                             x, z,
                             WHITE,
                             WHITE,
                             true,
                             false,
-                            ctx.scissorStack.peekLast()
+                            ctx.scissorStack.peek()
                     )
             );
 

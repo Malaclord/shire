@@ -2,8 +2,8 @@ package hu.malaclord.shire.client.util;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Vec3i;
 
 public class SimpleStructure {
     private final Object2ObjectMap<Vec3i, BlockState> blocks;

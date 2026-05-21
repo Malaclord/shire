@@ -8,9 +8,9 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.command.CommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.ChunkPos;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.ChunkPos;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 
 public class ChunkPosArgumentType implements ArgumentType<ChunkPos> {
     private static final Collection<String> EXAMPLES = Arrays.asList("0 0", "1 -2");
-    public static final SimpleCommandExceptionType INCOMPLETE_EXCEPTION = new SimpleCommandExceptionType(Text.translatable("argument.pos2d.incomplete"));
+    public static final SimpleCommandExceptionType INCOMPLETE_EXCEPTION = new SimpleCommandExceptionType(Component.translatable("argument.pos2d.incomplete"));
 
     public static ChunkPosArgumentType chunkPos() {
         return new ChunkPosArgumentType();
@@ -51,11 +51,11 @@ public class ChunkPosArgumentType implements ArgumentType<ChunkPos> {
     public <S> CompletableFuture<Suggestions> listSuggestions(CommandContext<S> context, SuggestionsBuilder builder) {
         if (context.getSource() instanceof FabricClientCommandSource) {
             var player = ((FabricClientCommandSource) context.getSource()).getPlayer();
-            var chunk = player.getChunkPos();
-            return CommandSource.suggestMatching(List.of(chunk.x + " " + chunk.z), builder);
+            var chunk = player.chunkPosition();
+            return SharedSuggestionProvider.suggest(List.of(chunk.x() + " " + chunk.z()), builder);
         }
 
-        return CommandSource.suggestMatching(List.of(), builder);
+        return SharedSuggestionProvider.suggest(List.of(), builder);
     }
 
     @Override

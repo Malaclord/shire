@@ -3,16 +3,12 @@ package hu.malaclord.shire.client.web.service;
 import com.google.gson.JsonSyntaxException;
 import hu.malaclord.shire.client.ShireClient;
 import hu.malaclord.shire.client.web.ShireClientWebManager;
-import hu.malaclord.shire.client.web.model.DynmapMarker;
 import hu.malaclord.shire.client.web.model.DynmapMarkerSet;
 import hu.malaclord.shire.client.web.model.DynmapMarkersResponse;
 import hu.malaclord.shire.client.web.model.DynmapPlayer;
+import hu.malaclord.shire.client.web.model.DynmapResponse;
 import hu.malaclord.shire.client.web.repository.DynmapRepository;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +32,11 @@ public class DynmapService {
         );
     }
 
+    private CompletableFuture<List<DynmapPlayer>> fetchPlayers() {
+        return manager.getString(ShireClient.CONFIG.webDynmapPlayersEndpoint.get()).thenApply(
+                s -> manager.gson.fromJson(s.body(), DynmapResponse.class).players()
+        );
+    }
 
     private DynmapRepository getRepository() {
         return new DynmapRepository() {
@@ -45,8 +46,8 @@ public class DynmapService {
             }
 
             @Override
-            public List<DynmapPlayer> getPlayers() {
-                return List.of();
+            public CompletableFuture<List<DynmapPlayer>> fetchPlayers() {
+                return DynmapService.this.fetchPlayers();
             }
         };
     }

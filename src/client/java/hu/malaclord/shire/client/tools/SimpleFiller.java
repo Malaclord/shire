@@ -8,23 +8,25 @@ import hu.malaclord.shire.client.integration.MapRenderer;
 import hu.malaclord.shire.client.util.Couple;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.Items;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.World;
-import net.minecraft.world.chunk.WorldChunk;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.*;
+
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 public class SimpleFiller extends Tool {
     private boolean active;
@@ -39,49 +41,49 @@ public class SimpleFiller extends Tool {
 
     @Override
     public Optional<LiteralArgumentBuilder<FabricClientCommandSource>> getCommand() {
-        return Optional.of(ClientCommandManager.literal("filler").then(
-                ClientCommandManager.literal("start").executes(ctx -> {
+        return Optional.of(literal("filler").then(
+                literal("start").executes(ctx -> {
                     if (northWest == null || southEast == null) return 0;
 
                     startingPos = northWest;
                     active = true;
                     teleport(ctx.getSource().getClient(), startingPos);
 
-                    Config.giveFeedback(ctx, Text.of("Started filling chunks."));
+                    Config.giveFeedback(ctx, Component.literal("Started filling chunks."));
 
                     return 0;
                 })
         ).then(
-                ClientCommandManager.literal("stop").executes(ctx -> {
+                literal("stop").executes(ctx -> {
                     active = false;
                     clearChunks();
 
-                    Config.giveFeedback(ctx, Text.of("Stopped filling chunks."));
+                    Config.giveFeedback(ctx, Component.literal("Stopped filling chunks."));
 
                     return 0;
                 })
         ).then(
-                ClientCommandManager.literal("area").then(
-                        ClientCommandManager.argument("from", ChunkPosArgumentType.chunkPos()).then(
-                                ClientCommandManager.argument("to", ChunkPosArgumentType.chunkPos()).executes(ctx -> {
+                literal("area").then(
+                        argument("from", ChunkPosArgumentType.chunkPos()).then(
+                                argument("to", ChunkPosArgumentType.chunkPos()).executes(ctx -> {
                                     var from = ChunkPosArgumentType.getChunkPos(ctx, "from");
                                     var to   = ChunkPosArgumentType.getChunkPos(ctx, "to");
 
-                                    northWest = new ChunkPos(Math.min(from.x, to.x), Math.min(from.z, to.z));
-                                    southEast = new ChunkPos(Math.max(from.x, to.x), Math.max(from.z, to.z));
+                                    northWest = new ChunkPos(Math.min(from.x(), to.x()), Math.min(from.z(), to.z()));
+                                    southEast = new ChunkPos(Math.max(from.x(), to.x()), Math.max(from.z(), to.z()));
 
-                                    Config.giveFeedback(ctx, Text.of("Set chunk filler area."));
+                                    Config.giveFeedback(ctx, Component.literal("Set chunk filler area."));
 
                                     return 0;
                                 })
                         )
                 )
         ).then(
-                ClientCommandManager.literal("skip").executes(ctx -> {
+                literal("skip").executes(ctx -> {
                     nextLine = true;
                     clearChunks();
 
-                    Config.giveFeedback(ctx, Text.of("Skipped line."));
+                    Config.giveFeedback(ctx, Component.literal("Skipped line."));
 
                     return 0;
                 })
@@ -91,17 +93,17 @@ public class SimpleFiller extends Tool {
     private final Object2ObjectMap<ChunkPos, Boolean> chunks = new Object2ObjectOpenHashMap<>();
 
     private void setChunk(ChunkPos pos, boolean visited) {
-        if (pos.x > southEast.x || pos.x < northWest.x || pos.z > southEast.z || pos.z < northWest.z) return;
+        if (pos.x() > southEast.x() || pos.x() < northWest.x() || pos.z() > southEast.z() || pos.z() < northWest.z()) return;
         chunks.put(pos, visited);
-        MapRenderer.INSTANCE.setChunk(Couple.create(pos.x, pos.z), visited ? MapRenderer.FillerChunkState.FILLED : MapRenderer.FillerChunkState.WAITING);
+        MapRenderer.INSTANCE.setChunk(Couple.create(pos.x(), pos.z()), visited ? MapRenderer.FillerChunkState.FILLED : MapRenderer.FillerChunkState.WAITING);
     }
 
     private void removeChunk(ChunkPos pos) {
         chunks.remove(pos);
-        MapRenderer.INSTANCE.removeChunk(Couple.create(pos.x, pos.z));
+        MapRenderer.INSTANCE.removeChunk(Couple.create(pos.x(), pos.z()));
     }
 
-    private void chunkLoad(World world, WorldChunk chunk) {
+    private void chunkLoad(Level world, LevelChunk chunk) {
         if (chunks.containsKey(chunk.getPos())) {
             setChunk(chunk.getPos(), true);
         }
@@ -112,25 +114,25 @@ public class SimpleFiller extends Tool {
         MapRenderer.INSTANCE.clearChunks();
     }
 
-    private void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null) active = false;
+    private void tick(Minecraft client) {
+        if (client.player == null || client.level == null) active = false;
         if (!active) return;
         var player = client.player;
 
-        if (teleportDestination != null && player.getChunkPos() != teleportDestination && teleportTimeout-- > 0) return;
-        else if (teleportDestination == player.getChunkPos()) teleportDestination = null;
+        if (teleportDestination != null && player.chunkPosition() != teleportDestination && teleportTimeout-- > 0) return;
+        else if (teleportDestination == player.chunkPosition()) teleportDestination = null;
 
-        if (!player.isInCreativeMode() && creativeTimeout-- > 0) {
+        if (!player.isCreative() && creativeTimeout-- > 0) {
             return;
-        } else if (!player.isInCreativeMode()) {
+        } else if (!player.isCreative()) {
             creativeTimeout = 20;
-            player.networkHandler.sendChatCommand(ShireClient.CONFIG.toolFillerCreativeCommand.get());
+            player.connection.sendCommand(ShireClient.CONFIG.toolFillerCreativeCommand.get());
             return;
         }
 
-        if (player.getInventory().getStack(EquipmentSlot.CHEST.getOffsetEntitySlotId(PlayerInventory.MAIN_SIZE)).getItem() != Items.ELYTRA) {
-            player.getInventory().setStack(EquipmentSlot.CHEST.getOffsetEntitySlotId(PlayerInventory.MAIN_SIZE), Items.ELYTRA.getDefaultStack());
-            var screen = client.currentScreen;
+        if (player.getInventory().getItem(EquipmentSlot.CHEST.getIndex(Inventory.INVENTORY_SIZE)).getItem() != Items.ELYTRA) {
+            player.getInventory().setItem(EquipmentSlot.CHEST.getIndex(Inventory.INVENTORY_SIZE), Items.ELYTRA.getDefaultInstance());
+            var screen = client.screen;
 
             client.setScreen(new InventoryScreen(player));
             client.setScreen(screen);
@@ -140,11 +142,11 @@ public class SimpleFiller extends Tool {
 
         if (nextLine) {
             nextLine = false;
-            startingPos = new ChunkPos(startingPos.x+viewDistance*2+1, startingPos.z);
+            startingPos = new ChunkPos(startingPos.x()+viewDistance*2+1, startingPos.z());
             teleport(client, startingPos);
             clearChunks();
             for (int j = 0; j <= viewDistance*2; j++) for (int i = -viewDistance; i <= viewDistance; i++) {
-                ChunkPos newPos = new ChunkPos(startingPos.x+i, startingPos.z+j);
+                ChunkPos newPos = new ChunkPos(startingPos.x()+i, startingPos.z()+j);
 
                 if (chunks.containsKey(newPos)) continue;
 
@@ -156,11 +158,11 @@ public class SimpleFiller extends Tool {
 
         boolean shouldMove = true;
 
-        ChunkPos pos = player.getChunkPos();
+        ChunkPos pos = player.chunkPosition();
 
         synchronized (chunks) {
             for (int i = -viewDistance; i <= viewDistance; i++) {
-                ChunkPos newPos = new ChunkPos(startingPos.x+i, pos.z+viewDistance*2);
+                ChunkPos newPos = new ChunkPos(startingPos.x()+i, pos.z()+viewDistance*2);
 
                 if (chunks.containsKey(newPos)) continue;
 
@@ -172,12 +174,12 @@ public class SimpleFiller extends Tool {
             for (var entry : chunks.entrySet()) {
                 ChunkPos newPos = entry.getKey();
 
-                if (newPos.z > player.getChunkPos().z) continue;
+                if (newPos.z() > player.chunkPosition().z()) continue;
 
                 var blocking = !entry.getValue();
 
                 if (blocking) {
-                    MapRenderer.INSTANCE.setChunk(Couple.create(newPos.x, newPos.z), MapRenderer.FillerChunkState.BLOCKING);
+                    MapRenderer.INSTANCE.setChunk(Couple.create(newPos.x(), newPos.z()), MapRenderer.FillerChunkState.BLOCKING);
                     shouldMove = false;
                 } else
                     chunksToRemove.add(newPos);
@@ -188,25 +190,25 @@ public class SimpleFiller extends Tool {
 
         if (shouldMove) {
             player.getAbilities().flying = false;
-            if (!player.isGliding()) player.startGliding();
+            if (!player.isFallFlying()) player.startFallFlying();
         } else {
-            if (player.isGliding()) {
-                player.stopGliding();
-                teleport(client, player.getChunkPos());
+            if (player.isFallFlying()) {
+                player.stopFallFlying();
+                teleport(client, player.chunkPosition());
             }
             player.getAbilities().flying = true;
         }
 
-        if (player.getChunkPos().x != startingPos.x) {
-            var diff = player.getChunkPos().x - startingPos.x;
-            player.setYaw(MathHelper.sign(diff) * 90);
+        if (player.chunkPosition().x() != startingPos.x()) {
+            var diff = player.chunkPosition().x() - startingPos.x();
+            player.setYRot(Mth.sign(diff) * 90);
         }
 
-        player.setYaw(0);
-        player.setPitch(0);
+        player.setYRot(0);
+        player.setXRot(0);
 
-        if (player.getChunkPos().z >= southEast.z) nextLine = true;
-        if (player.getChunkPos().x >= southEast.x) {
+        if (player.chunkPosition().z() >= southEast.z()) nextLine = true;
+        if (player.chunkPosition().x() >= southEast.x()) {
             active = false;
             clearChunks();
         }
@@ -214,14 +216,14 @@ public class SimpleFiller extends Tool {
         if (player.getY() <= 400) teleport(client, (int)player.getX(), 4000, (int)player.getZ());
     }
 
-    private void teleport(MinecraftClient client, ChunkPos pos) {
-        teleport(client, pos.getCenterX(), 4000, pos.getCenterZ());
+    private void teleport(Minecraft client, ChunkPos pos) {
+        teleport(client, pos.getMiddleBlockX(), 4000, pos.getMiddleBlockZ());
     }
 
-    private void teleport(MinecraftClient client, int x, int y, int z) {
-        if (client.getNetworkHandler() == null) return;
+    private void teleport(Minecraft client, int x, int y, int z) {
+        if (client.getConnection() == null) return;
         teleportDestination = new ChunkPos(x, z);
-        client.getNetworkHandler().sendChatCommand(String.format(ShireClient.CONFIG.toolFillerTeleportCommand.get(), x, y, z));
+        client.getConnection().sendCommand(String.format(ShireClient.CONFIG.toolFillerTeleportCommand.get(), x, y, z));
         teleportTimeout = 20;
     }
 

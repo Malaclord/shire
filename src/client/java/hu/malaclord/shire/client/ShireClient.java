@@ -8,10 +8,8 @@ import hu.malaclord.shire.client.web.ShireClientWebManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents;
-import net.fabricmc.fabric.impl.client.event.lifecycle.ClientLifecycleEventsImpl;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import xaero.map.core.XaeroWorldMapCore;
@@ -28,13 +26,13 @@ public class ShireClient implements ClientModInitializer {
     public static ShireClient INSTANCE;
 
     public boolean shouldBeEnabled() {
-        var networkHandler = MinecraftClient.getInstance().getNetworkHandler();
+        var networkHandler = Minecraft.getInstance().getConnection();
 
         if (networkHandler == null) return false;
 
-        return networkHandler.isConnectionOpen()
-                && networkHandler.getServerInfo() != null
-                && networkHandler.getServerInfo().address.matches(".*\\.shirecraft\\.us")
+        return networkHandler.isAcceptingMessages()
+                && networkHandler.getServerData() != null
+                && networkHandler.getServerData().ip.matches(".*\\.shirecraft\\.us")
                 && XaeroWorldMapCore.currentSession.getMapProcessor().getMapWorld().getCurrentMultiworld().equals(
                 CONFIG.xaeroMultiworldId.get()
         );

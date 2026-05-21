@@ -7,8 +7,8 @@ import com.moulberry.axiom.render.regions.ChunkedBlockRegion;
 import hu.malaclord.shire.client.util.SimpleStructure;
 import it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
-import net.minecraft.block.BlockState;
-import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.core.Vec3i;
 
 import java.util.List;
 

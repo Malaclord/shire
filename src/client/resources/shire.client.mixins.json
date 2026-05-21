@@ -4,6 +4,9 @@
   "package": "hu.malaclord.shire.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AbstractHorseMixin",
+    "CarHorseMixin",
+    "MinecartModelMixin",
     "XaeroFullscreenMapAccessor",
     "XaeroFullscreenMapMixin"
   ],

@@ -2,21 +2,15 @@ package hu.malaclord.shire.client.integration;
 
 import hu.malaclord.shire.client.ShireClient;
 import hu.malaclord.shire.mixin.client.XaeroFullscreenMapAccessor;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.util.Window;
-import net.minecraft.client.util.math.Rect2i;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import xaero.lib.XaeroLib;
-import xaero.lib.client.XaeroLibClient;
-import xaero.map.core.XaeroWorldMapCore;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.Window;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.util.Mth;
 import xaero.map.gui.GuiMap;
 
-import java.util.Objects;
-
 public class XaeroTrainMap {
-    public static void onRender(DrawContext context, GuiMap screen, int mX, int mY, float pt) {
+    public static void onRender(GuiGraphicsExtractor context, GuiMap screen, int mX, int mY, float pt) {
         if (!ShireClient.INSTANCE.shouldBeEnabled()) return;
         if (!ShireClient.CONFIG.xaeroRailMapEnabled.get()) return;
 
@@ -25,14 +19,14 @@ public class XaeroTrainMap {
         var mapScale = ((XaeroFullscreenMapAccessor) screen).shire$getScale();
         var dimension = ((XaeroFullscreenMapAccessor) screen).shire$getMapProcessor().getMapWorld().getCurrentDimension().getDimId();
 
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         Window window = client.getWindow();
 
-        double guiScale       = (double) window.getWidth() / window.getScaledWidth();
-        double interfaceScale = (double) window.getFramebufferWidth() / window.getWidth();
+        double guiScale       = (double) window.getWidth() / window.getGuiScaledWidth();
+        double interfaceScale = (double) window.getWidth() / window.getWidth();
         double scale = mapScale / guiScale / interfaceScale;
 
-        var matrixStack = context.getMatrices();
+        var matrixStack = context.pose();
         matrixStack.pushMatrix();
 
         matrixStack.translate(screen.width / 2.0f, screen.height / 2.0f);
@@ -42,8 +36,8 @@ public class XaeroTrainMap {
         float mouseX = mX - screen.width / 2.0f;
         float mouseY = mY - screen.height / 2.0f;
 
-        Rect2i bounds = new Rect2i(MathHelper.floor(-screen.width / 2.0f / scale + x), MathHelper.floor(-screen.height / 2.0f / scale + z),
-                MathHelper.floor(screen.width / scale), MathHelper.floor(screen.height / scale));
+        Rect2i bounds = new Rect2i(Mth.floor(-screen.width / 2.0f / scale + x), Mth.floor(-screen.height / 2.0f / scale + z),
+                Mth.floor(screen.width / scale), Mth.floor(screen.height / scale));
 
         MapRenderer.INSTANCE.render(context, bounds, screen.getUserScale());
 

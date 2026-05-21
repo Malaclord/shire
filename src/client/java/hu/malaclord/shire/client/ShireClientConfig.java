@@ -61,6 +61,11 @@ public class ShireClientConfig extends Config {
             true,
             ""
     ));
+    public ConfigOption<Boolean> xaeroRailMapPlayersShow = addOption(BoolConfigOption.bool(this,
+            "xaero.rail_map.players.show",
+            true,
+            ""
+    ));
     public ConfigOption<Double> xaeroRailMapLinesOpacity = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.lines.opacity",
                     .8,
@@ -84,6 +89,11 @@ public class ShireClientConfig extends Config {
     public ConfigOption<String> webDynmapMarkersEndpoint = addOption(StringConfigOption.string(this,
             "web.dynmap.markers.endpoint",
             "https://shirecraft.us/dynmap/tiles/_markers_/marker_Nippopolis.json",
+            ""
+    ));
+    public ConfigOption<String> webDynmapPlayersEndpoint = addOption(StringConfigOption.string(this,
+            "web.dynmap.players.endpoint",
+            "https://shirecraft.us/dynmap/up/world/Nippopolis/0",
             ""
     ));
     public ConfigOption<String> webDynmapMarkersStationsName = addOption(StringConfigOption.string(this,
@@ -126,6 +136,19 @@ public class ShireClientConfig extends Config {
             false,
             "Enable debug graphics"
     ));
+
+    public ConfigOption<Boolean> carHorseEnabled = addOption(BoolConfigOption.bool(this,
+            "car_horse.enabled",
+            false,
+            "Enable car horse"
+    ));
+
+    public ConfigOption<Boolean> customMinecartEnabled = addOption(BoolConfigOption.bool(this,
+            "minecart.enabled",
+            false,
+            "Enable custom minecart"
+    ));
+
 
     public ShireClientConfig(Path path) {
         super(path);
