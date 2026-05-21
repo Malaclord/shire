@@ -4,7 +4,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.commands.arguments.StringRepresentableArgument;
 import org.yaml.snakeyaml.nodes.Tag;
 
 public class StringConfigOption extends ConfigOption<String> {

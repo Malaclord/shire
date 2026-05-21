@@ -5,15 +5,9 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.Vec3i;
 
-public class SimpleStructure {
-    private final Object2ObjectMap<Vec3i, BlockState> blocks;
-
+public record SimpleStructure(Object2ObjectMap<Vec3i, BlockState> blocks) {
     public SimpleStructure() {
-        blocks = new Object2ObjectOpenHashMap<>();
-    }
-
-    public SimpleStructure(Object2ObjectMap<Vec3i, BlockState> blocks) {
-        this.blocks = blocks;
+        this(new Object2ObjectOpenHashMap<>());
     }
 
     public BlockState getBlock(Vec3i pos) {
@@ -22,9 +16,5 @@ public class SimpleStructure {
 
     public void setBlock(Vec3i pos, BlockState blockState) {
         blocks.put(pos, blockState);
-    }
-
-    public Object2ObjectMap<Vec3i, BlockState> getBlocks() {
-        return blocks;
     }
 }

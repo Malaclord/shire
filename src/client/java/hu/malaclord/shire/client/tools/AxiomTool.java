@@ -15,7 +15,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import com.mojang.blaze3d.platform.NativeImage;
 
-import javax.swing.*;
 import java.io.*;
 import java.net.URI;
 import java.nio.file.Files;
@@ -82,7 +81,7 @@ public class AxiomTool extends Tool {
     public Blueprint createBlueprint(SimpleStructure structure, BlueprintHeader header) {
         var region = new ChunkedBlockRegion();
 
-        structure.getBlocks().forEach((vec3i, blockState) -> {
+        structure.blocks().forEach((vec3i, blockState) -> {
             region.addBlock(vec3i.getX(), vec3i.getY(), vec3i.getZ(), blockState);
         });
 
@@ -140,7 +139,7 @@ public class AxiomTool extends Tool {
         };
 
         try (Blueprint blueprint = createBlueprint(structure, new BlueprintHeader(
-                name, context.getSource().getPlayer().getPlainTextName(), List.of(), 0, 0, false, structure.getBlocks().size(), true
+                name, context.getSource().getPlayer().getPlainTextName(), List.of(), 0, 0, false, structure.blocks().size(), true
         ))) {
             Path bluePrintPath = Axiom.getInstance().getBlueprintDirectory().resolve("shire_maps").resolve(name+".bp");
             Files.createDirectories(bluePrintPath.getParent());

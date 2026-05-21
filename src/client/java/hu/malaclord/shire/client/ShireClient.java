@@ -8,8 +8,10 @@ import hu.malaclord.shire.client.web.ShireClientWebManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import xaero.map.core.XaeroWorldMapCore;
@@ -27,15 +29,24 @@ public class ShireClient implements ClientModInitializer {
 
     public boolean shouldBeEnabled() {
         var networkHandler = Minecraft.getInstance().getConnection();
+        return shouldBeEnabled(networkHandler);
+    }
 
-        if (networkHandler == null) return false;
+    public boolean shouldBeEnabled(ClientPacketListener listener) {
+        if (listener == null) return false;
 
-        return networkHandler.isAcceptingMessages()
-                && networkHandler.getServerData() != null
-                && networkHandler.getServerData().ip.matches(".*\\.shirecraft\\.us")
+        return serverMatches(listener)
                 && XaeroWorldMapCore.currentSession.getMapProcessor().getMapWorld().getCurrentMultiworld().equals(
                 CONFIG.xaeroMultiworldId.get()
         );
+    }
+
+    public boolean serverMatches(ClientPacketListener listener) {
+        if (listener == null) return false;
+
+        return listener.isAcceptingMessages()
+                && listener.getServerData() != null
+                && listener.getServerData().ip.matches(".*\\.shirecraft\\.us");
     }
 
     public boolean axiomInstalled;
@@ -71,6 +82,12 @@ public class ShireClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register((e) -> {
             MapRenderer.INSTANCE.register();
         });
+
+        ClientPlayConnectionEvents.JOIN.register(((listener, sender, client) -> {
+            try {
+                if (serverMatches(listener)) reloadAll();
+            } catch (Throwable ignored) {}
+        }));
 
         WEB = new ShireClientWebManager();
     }
