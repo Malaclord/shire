@@ -12,8 +12,6 @@ import net.minecraft.ChatFormatting;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
-import org.yaml.snakeyaml.comments.CommentLine;
-import org.yaml.snakeyaml.comments.CommentType;
 import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
@@ -120,27 +118,7 @@ public class Config {
                                     (ctx) -> {
                                         giveFeedback(
                                                 ctx,
-                                                Component.empty().append(
-                                                        Component.literal(configOption.name).setStyle(
-                                                                Style.EMPTY.withColor(ChatFormatting.AQUA).withUnderlined(true)
-                                                        )
-                                                ).append(
-                                                        "\n"
-                                                ).append(
-                                                        Component.literal(configOption.description != null ? configOption.description : "No description").setStyle(
-                                                                Style.EMPTY.withColor(ChatFormatting.GRAY)
-                                                        )
-                                                ).append(
-                                                        "\n"
-                                                ).append(
-                                                        Component.literal("default = ").setStyle(
-                                                                Style.EMPTY.withColor(ChatFormatting.GRAY)
-                                                        )
-                                                ).append(
-                                                        Component.literal(configOption.formattedDefault()).setStyle(
-                                                                Style.EMPTY.withColor(ChatFormatting.GREEN)
-                                                        )
-                                                )
+                                                configOption.getCommandHelp()
                                         );
 
                                         return 0;
@@ -178,15 +156,7 @@ public class Config {
             ScalarNode key = new ScalarNode(Tag.STR, option.name, null, null, DumperOptions.ScalarStyle.PLAIN);
             ScalarNode value = new ScalarNode(option.getYamlTag(), option.get().toString(), null, null, DumperOptions.ScalarStyle.PLAIN);
 
-            var commentLines = new ArrayList<CommentLine>();
-
-            if (option.description != null) {
-                commentLines.add(new CommentLine(null, null, " "+option.description, CommentType.BLOCK));
-            }
-
-            commentLines.add(new CommentLine(null, null, " default = "+option.formattedDefault(), CommentType.BLOCK));
-
-            key.setBlockComments(commentLines);
+            key.setBlockComments(option.getCommentLines());
 
             nodes.add(new NodeTuple(key, value));
         });

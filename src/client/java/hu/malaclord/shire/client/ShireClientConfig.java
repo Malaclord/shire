@@ -14,42 +14,42 @@ public class ShireClientConfig extends Config {
     public ConfigOption<Boolean> xaeroRailMapEnabled = addOption(BoolConfigOption.bool(this,
             "xaero.rail_map.enabled",
             true,
-            ""
+            "Enable Xaero's world map integration"
     ));
     public ConfigOption<Boolean> xaeroRailMapStationsShow = addOption(BoolConfigOption.bool(this,
             "xaero.rail_map.stations.show",
             true,
-            ""
+            "Show station markers on Xaero's world map"
     ));
     public ConfigOption<String> xaeroRailMapStationsItem = addOption(StringConfigOption.string(this,
             "xaero.rail_map.stations.item",
             "minecraft:minecart",
-            "Identifier for the item to use as the station icon"
+            "Identifier for the item to use as the station marker icon"
     ));
     public ConfigOption<Double> xaeroRailMapStationsFadeStart = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.stations.fade.start",
             0.5,
-            ""
+            "Zoom level where station markers begin fading in"
     ));
     public ConfigOption<Double> xaeroRailMapStationsFadeEnd = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.stations.fade.end",
             1.0,
-            ""
+            "Zoom level where station markers stop fading in"
     ));
     public ConfigOption<Boolean> xaeroRailMapLinesShow = addOption(BoolConfigOption.bool(this,
             "xaero.rail_map.lines.show",
             true,
-            ""
+            "Show railway lines on Xaero's world map"
     ));
     public ConfigOption<Double> xaeroRailMapLinesFadeStart = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.lines.fade.start",
             0.25,
-            ""
+            "Zoom level where railway lines begin fading in"
     ));
     public ConfigOption<Double> xaeroRailMapLinesFadeEnd = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.lines.fade.end",
             0.5,
-            ""
+            "Zoom level where railway lines stop fading in"
     ));
     public ConfigOption<String> xaeroRailMapWarpsItem = addOption(StringConfigOption.string(this,
             "xaero.rail_map.warps.item",
@@ -59,17 +59,17 @@ public class ShireClientConfig extends Config {
     public ConfigOption<Boolean> xaeroRailMapWarpsShow = addOption(BoolConfigOption.bool(this,
             "xaero.rail_map.warps.show",
             true,
-            ""
+            "Show warp markers on Xaero's world map"
     ));
     public ConfigOption<Boolean> xaeroRailMapPlayersShow = addOption(BoolConfigOption.bool(this,
             "xaero.rail_map.players.show",
             true,
-            ""
+            "Show player markers on Xaero's world map"
     ));
     public ConfigOption<Double> xaeroRailMapLinesOpacity = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.lines.opacity",
-                    .8,
-            ""
+                    1.0,
+            "Opacity of railway lines on Xaero's world map"
     ));
     public ConfigOption<String> webRailwayAllConnectionsEndpoint = addOption(StringConfigOption.string(this,
             "web.railway.all_connections.endpoint",
@@ -95,6 +95,12 @@ public class ShireClientConfig extends Config {
             "web.dynmap.players.endpoint",
             "https://shirecraft.us/dynmap/up/world/Nippopolis/0",
             ""
+    ));
+    public ConfigOption<Double> webDynmapPlayersPollingInterval = addOption(DoubleConfigOption.doubleOption(this,
+            "web.dynmap.players.polling_interval",
+            5.0,
+            "Interval in seconds between updating player positions",
+            1.0, 10.0
     ));
     public ConfigOption<String> webDynmapMarkersStationsName = addOption(StringConfigOption.string(this,
             "web.dynmap.markers.stations.name",
@@ -136,19 +142,16 @@ public class ShireClientConfig extends Config {
             false,
             "Enable debug graphics"
     ));
-
     public ConfigOption<Boolean> carHorseEnabled = addOption(BoolConfigOption.bool(this,
             "car_horse.enabled",
             false,
             "Enable car horse"
     ));
-
     public ConfigOption<Boolean> customMinecartEnabled = addOption(BoolConfigOption.bool(this,
             "minecart.enabled",
             false,
             "Enable custom minecart"
     ));
-
 
     public ShireClientConfig(Path path) {
         super(path);

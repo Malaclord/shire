@@ -6,7 +6,6 @@ import com.mojang.blaze3d.textures.FilterMode;
 import hu.malaclord.shire.client.ShireClient;
 import hu.malaclord.shire.client.util.Couple;
 import hu.malaclord.shire.client.util.StringUtils;
-import hu.malaclord.shire.client.web.model.DynmapPlayer;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
@@ -24,6 +23,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -36,24 +37,34 @@ import net.minecraft.util.Util;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 public class MapRenderer {
     public static final MapRenderer INSTANCE = new MapRenderer();
     private final Object2ObjectMap<Couple<Integer>, TrainMapRegion> regions = new Object2ObjectOpenHashMap<>();
     private final List<MapMarker> markers = new ArrayList<>();
-    private List<MapMarker> players = new ArrayList<>();
+    private final Map<String, MapMarker> players = new Object2ObjectOpenHashMap<>();
     private static final int WHITE = ARGB.colorFromFloat(1,1,1,1);
     public static final int REGION_WIDTH = 512, REGION_HEIGHT = 512;
     private final Object2ObjectMap<Couple<Integer>, FillerChunkState> fillerChunks = new Object2ObjectOpenHashMap<>();
     private DynamicTexture chunkTexture;
+
+    private final UpdateScheduler playerUpdateScheduler = new UpdateScheduler(
+            this::updatePlayers,
+            () -> ShireClient.CONFIG.webDynmapPlayersPollingInterval.get()
+    );
 
     private final Matrix3x2f renderPose = new Matrix3x2f();
 
@@ -87,83 +98,113 @@ public class MapRenderer {
         Minecraft.getInstance().getTextureManager().register(chunkTextureIdentifier, chunkTexture);
     }
 
+    private Instant lastUpdate;
+
     public void updatePlayers() {
-        ShireClient.WEB.dynmapService.repository.fetchPlayers().thenAccept(players -> {
-            List<MapMarker> playerMarkers = new ArrayList<>();
-            for (DynmapPlayer player: players) {
-                playerMarkers.add(new MapMarker(
-                        (int)player.x(),
-                        (int)player.z(),
-                        player.name(),
-                        "",
-                        null,
-                        null,
-                        MapMarkerType.PLAYER
-                ));
+        ShireClient.WEB.dynmapService.repository.fetchPlayers().thenAccept(dynmapPlayers -> {
+            if (Minecraft.getInstance().player == null) return;
+            lastUpdate = Instant.now();
+
+            for (var account : this.players.keySet()) {
+                if (dynmapPlayers.stream().noneMatch(m -> m.account().equals(account)))
+                    this.players.remove(account);
             }
 
-            this.players = playerMarkers;
+            dynmapPlayers.forEach(m -> {
+                final MapMarker player;
+                final String account = m.account();
+                if (account.equals(Minecraft.getInstance().player.getPlainTextName())) return;
+                if (players.containsKey(account)) {
+                    player = players.get(account);
+                } else {
+                    var head = Items.PLAYER_HEAD.getDefaultInstance();
+                    head.applyComponents(
+                            DataComponentMap.builder()
+                                    .set(DataComponents.PROFILE, ResolvableProfile.createUnresolved(account))
+                                    .build()
+                    );
+
+                    player = new MapMarker(Mth.floor(m.x()), Mth.floor(m.z()), m.name(), account, head, null, MapMarkerType.PLAYER, () -> 0.0, () -> 0.0);
+                    players.put(account, player);
+                }
+
+                player.updatePosition(Mth.floor(m.x()), Mth.floor(m.z()));
+            });
         });
     }
 
     private final Supplier<Holder.Reference<Item>> barrierSupplier = () -> BuiltInRegistries.ITEM.createIntrusiveHolder(Items.BARRIER);
 
     public void reload() {
-        synchronized (new Object()) {
-            var markerSets  = ShireClient.WEB.dynmapRepository.getMarkerSets();
-            var stationsKey = ShireClient.CONFIG.webDynmapMarkersStationsName.get();
-            var warpsKey = ShireClient.CONFIG.webDynmapMarkersWarpsName.get();
-            var linesKey    = ShireClient.CONFIG.webDynmapMarkersLinesName.get();
-            markers.clear();
+        var markerSets  = ShireClient.WEB.dynmapRepository.getMarkerSets();
+        var stationsKey = ShireClient.CONFIG.webDynmapMarkersStationsName.get();
+        var warpsKey = ShireClient.CONFIG.webDynmapMarkersWarpsName.get();
+        var linesKey    = ShireClient.CONFIG.webDynmapMarkersLinesName.get();
+        markers.clear();
 
-            if (markerSets.containsKey(stationsKey)) {
-                var markerSet = markerSets.get(stationsKey);
+        if (markerSets.containsKey(stationsKey)) {
+            var markerSet = markerSets.get(stationsKey);
 
-                ItemStack stack = BuiltInRegistries.ITEM.get(
-                        Identifier.parse(ShireClient.CONFIG.xaeroRailMapStationsItem.get())
-                ).orElseGet(barrierSupplier).value().getDefaultInstance();
+            ItemStack stack = BuiltInRegistries.ITEM.get(
+                    Identifier.parse(ShireClient.CONFIG.xaeroRailMapStationsItem.get())
+            ).orElseGet(barrierSupplier).value().getDefaultInstance();
 
-                markerSet.markers().forEach((name, dynmapMarker) -> {
-                    markers.add(new MapMarker(
-                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removeSuffix(dynmapMarker.label(), "station").trim(), StringUtils.removePrefix(name, "stn_").toUpperCase(), stack, null, MapMarkerType.STATION
-                    ));
-                });
-            }
+            markerSet.markers().forEach((name, dynmapMarker) -> {
+                markers.add(new MapMarker(
+                        (int) dynmapMarker.x(),
+                        (int) dynmapMarker.z(),
+                        StringUtils.removeSuffix(dynmapMarker.label(), "station").trim(),
+                        StringUtils.removePrefix(name, "stn_").toUpperCase(),
+                        stack,
+                        null,
+                        MapMarkerType.STATION,
+                        () -> ShireClient.CONFIG.xaeroRailMapStationsFadeStart.get(),
+                        () -> ShireClient.CONFIG.xaeroRailMapStationsFadeEnd.get()
+                ));
+            });
+        }
 
-            if (markerSets.containsKey(warpsKey)) {
-                var markerSet = markerSets.get(warpsKey);
+        if (markerSets.containsKey(warpsKey)) {
+            var markerSet = markerSets.get(warpsKey);
 
-                ItemStack stack = BuiltInRegistries.ITEM.get(
-                        Identifier.parse(ShireClient.CONFIG.xaeroRailMapWarpsItem.get())
-                ).orElseGet(barrierSupplier).value().getDefaultInstance();
+            ItemStack stack = BuiltInRegistries.ITEM.get(
+                    Identifier.parse(ShireClient.CONFIG.xaeroRailMapWarpsItem.get())
+            ).orElseGet(barrierSupplier).value().getDefaultInstance();
 
-                markerSet.markers().forEach((name, dynmapMarker) -> {
-                    markers.add(new MapMarker(
-                            (int) dynmapMarker.x(), (int) dynmapMarker.z(), StringUtils.removePrefix(dynmapMarker.label(), "/warp").trim(), StringUtils.removePrefix(name, "Nippopolis/").toUpperCase(), stack, null, MapMarkerType.WARP
-                    ));
-                });
-            }
+            markerSet.markers().forEach((name, dynmapMarker) -> {
+                markers.add(new MapMarker(
+                        (int) dynmapMarker.x(),
+                        (int) dynmapMarker.z(),
+                        StringUtils.removePrefix(dynmapMarker.label(), "/warp").trim(),
+                        StringUtils.removePrefix(name, "Nippopolis/").toUpperCase(),
+                        stack,
+                        null,
+                        MapMarkerType.WARP,
+                        () -> ShireClient.CONFIG.xaeroRailMapStationsFadeStart.get(),
+                        () -> ShireClient.CONFIG.xaeroRailMapStationsFadeEnd.get()
+                ));
+            });
+        }
 
-            if (markerSets.containsKey(linesKey)) {
-                clearLineRegions();
+        if (markerSets.containsKey(linesKey)) {
+            clearLineRegions();
 
-                var linesMarkerSet = markerSets.get(linesKey);
-                linesMarkerSet.lines().forEach((name, line) -> {
-                    int color = Integer.parseInt(StringUtils.removePrefix(line.color(), "#"), 16);
+            var linesMarkerSet = markerSets.get(linesKey);
+            linesMarkerSet.lines().forEach((name, line) -> {
+                int color = Integer.parseInt(StringUtils.removePrefix(line.color(), "#"), 16);
 
-                    int finalColor = ARGB.fromABGR(color+(255 << 24));
+                int finalColor = ARGB.fromABGR(color+(255 << 24));
 
-                    for (int i = 0; i < line.x().size()-1; i++) {
-                        int x1 = line.x().get(i);
-                        int z1 = line.z().get(i);
+                for (int i = 0; i < line.x().size()-1; i++) {
+                    int x1 = line.x().get(i);
+                    int z1 = line.z().get(i);
 
-                        int x2 = line.x().get(i+1);
-                        int z2 = line.z().get(i+1);
+                    int x2 = line.x().get(i+1);
+                    int z2 = line.z().get(i+1);
 
-                        drawLine(x1, z1, x2, z2, 1, finalColor);
-                    }
-                });
-            }
+                    drawLine(x1, z1, x2, z2, 1, finalColor);
+                }
+            });
         }
     }
 
@@ -201,11 +242,7 @@ public class MapRenderer {
 
     public ResourceKey<Level> world;
     private double scale = 0.0;
-    private int stationNameColor = 0;
     private int railwayLineColor = 0;
-
-    double stationNameFadeOutStart = 0.5;
-    double stationNameFadeOutEnd = 1.0;
 
     double railwayLineFadeOutStart = 0.25;
     double railwayLineFadeOutEnd = 0.5;
@@ -215,14 +252,8 @@ public class MapRenderer {
 
         renderPose.set(context.pose());
 
-        stationNameFadeOutStart = ShireClient.CONFIG.xaeroRailMapStationsFadeStart.get();
-        stationNameFadeOutEnd   = ShireClient.CONFIG.xaeroRailMapStationsFadeEnd  .get();
         railwayLineFadeOutStart = ShireClient.CONFIG.xaeroRailMapLinesFadeStart   .get();
         railwayLineFadeOutEnd   = ShireClient.CONFIG.xaeroRailMapLinesFadeEnd     .get();
-
-        stationNameColor = ARGB.white(
-                scale > stationNameFadeOutEnd ? 255 : (int)(((scale-stationNameFadeOutStart)/(stationNameFadeOutEnd-stationNameFadeOutStart)) * 255)
-        );
 
         railwayLineColor = ARGB.white(
                 scale > railwayLineFadeOutEnd ? 255 : (int)(((scale-railwayLineFadeOutStart)/(railwayLineFadeOutEnd-railwayLineFadeOutStart)) * 255)
@@ -241,11 +272,16 @@ public class MapRenderer {
             marker.draw(context);
         });
 
-        players.forEach(marker -> {
-            if (marker.canBeSkipped(bounds)) return;
+        if (lastUpdate != null) {
+            double seconds = ((double)Duration.between(lastUpdate, Instant.now()).toMillis()) / 1000.0;
 
-            marker.draw(context);
-        });
+            players.values().forEach(marker -> {
+                if (marker.canBeSkipped(bounds)) return;
+
+                marker.draw(context, (float) (seconds / ShireClient.CONFIG.webDynmapPlayersPollingInterval.get()));
+            });
+        }
+
 
         fillerChunks.forEach((chunk, state) -> {
             drawChunk(context, chunk, state);
@@ -348,8 +384,12 @@ public class MapRenderer {
     }
 
     public class MapMarker {
-        private final int x;
-        private final int z;
+        private int x;
+        private int z;
+
+        private int lastX;
+        private int lastZ;
+
         private final String name;
         private final String label;
 
@@ -360,9 +400,13 @@ public class MapRenderer {
         private final Dumpable texture;
         private final MapMarkerType type;
 
-        public MapMarker(int x, int z, String name, String label, @Nullable ItemStack itemStack, @Nullable Dumpable texture, MapMarkerType type) {
+        private final DoubleSupplier fadeOutStartSupplier;
+        private final DoubleSupplier fadeOutEndSupplier;
+
+        public MapMarker(int x, int z, String name, String label, @Nullable ItemStack itemStack, @Nullable Dumpable texture, MapMarkerType type, DoubleSupplier fadeOutStartSupplier, DoubleSupplier fadeOutEndSupplier) {
             this.x = x;
             this.z = z;
+            updatePosition(x, z);
             this.name = name;
             this.label = label;
             this.type = type;
@@ -370,6 +414,16 @@ public class MapRenderer {
             nameText = FormattedCharSequence.forward(name, Style.EMPTY);
             this.itemStack = itemStack;
             this.texture = texture;
+
+            this.fadeOutStartSupplier = fadeOutStartSupplier;
+            this.fadeOutEndSupplier   = fadeOutEndSupplier;
+        }
+
+        public void updatePosition(int x, int z) {
+            this.lastX = this.x;
+            this.lastZ = this.z;
+            this.x = x;
+            this.z = z;
         }
 
         private int getNameWidth() {
@@ -385,56 +439,88 @@ public class MapRenderer {
         }
 
         private void draw(GuiGraphicsExtractor ctx) {
-            if (scale < railwayLineFadeOutStart) return;
+            draw(ctx, 0);
+        }
 
-            TrackingItemStackRenderState keyedItemRenderState = new TrackingItemStackRenderState();
-            var client = Minecraft.getInstance();
-            renderPose.set(ctx.pose());
+        private void draw(GuiGraphicsExtractor ctx, float delta) {
+            int renderX;
+            int renderZ;
+            double fadeOutEnd = fadeOutEndSupplier.getAsDouble();
+            double fadeOutStart = fadeOutStartSupplier.getAsDouble();
 
-            try {
-                if (itemStack != null) {
-                    client.getItemModelResolver().updateForTopItem(keyedItemRenderState, itemStack, ItemDisplayContext.GUI, client.level, client.player, 0);
-                    ctx.guiRenderState.addItem(new GuiItemRenderState(
-                            renderPose,
-                            keyedItemRenderState,
-                            x - 8, z - 8,
-                            ctx.scissorStack.peek()
-                    ));
-                }
-            } catch (Throwable ignored) {
+            if (delta <= 0) {
+                renderX = (lastX);
+                renderZ = (lastZ);
+            } else if (delta >= 1) {
+                renderX = (x);
+                renderZ = (z);
+            } else {
+                renderX = Mth.lerpDiscrete(delta, (lastX), (x));
+                renderZ = Mth.lerpDiscrete(delta, (lastZ), (z));
+            }
 
+            Matrix3x2f mat = new Matrix3x2f(ctx.pose());
+
+            int guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+
+            if (type == MapMarkerType.PLAYER && scale < guiScale) {
+                float s = (float)(1.0/scale) * guiScale;
+                mat.scale(s);
+                mat.translate((float) (-renderX*(1f-1f/s)), (float) (-renderZ*(1f-1f/s)));
             }
 
 
-            if (scale < stationNameFadeOutStart) return;
+            if (scale >= fadeOutStart) {
+                TrackingItemStackRenderState keyedItemRenderState = new TrackingItemStackRenderState();
+                var client = Minecraft.getInstance();
 
-            ctx.guiRenderState.addText(
-                    new GuiTextRenderState(
-                            Minecraft.getInstance().font,
-                            nameText,
-                            renderPose,
-                            x-getNameWidth()/2, z+8,
-                            stationNameColor,
-                            stationNameColor,
-                            true,
-                            false,
-                            ctx.scissorStack.peek()
-                    )
+                try {
+                    if (itemStack != null) {
+                        client.getItemModelResolver().updateForTopItem(keyedItemRenderState, itemStack, ItemDisplayContext.GUI, client.level, client.player, 0);
+                        ctx.guiRenderState.addItem(new GuiItemRenderState(
+                                mat,
+                                keyedItemRenderState,
+                                (int)Math.round(renderX - 8), (int)Math.round(renderZ - 8),
+                                ctx.scissorStack.peek()
+                        ));
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            var nameColor = ARGB.white(
+                    scale > fadeOutEnd ? 255 : (int)(((scale-fadeOutStart)/(fadeOutEnd-fadeOutStart)) * 255)
             );
 
-            if (ShireClient.CONFIG.debug.get()) ctx.guiRenderState.addText(
-                    new GuiTextRenderState(
-                            Minecraft.getInstance().font,
-                            FormattedCharSequence.forward(String.valueOf(scale > 1 ? 255 : (int)(((scale-0.5)*2) * 255) ), Style.EMPTY),
-                            renderPose,
-                            x-getNameWidth()/2, z+16,
-                            WHITE,
-                            WHITE,
-                            true,
-                            false,
-                            ctx.scissorStack.peek()
-                    )
-            );
+
+            if (scale >= fadeOutStart) {
+                ctx.guiRenderState.addText(
+                        new GuiTextRenderState(
+                                Minecraft.getInstance().font,
+                                nameText,
+                                mat,
+                                (int)Math.round(renderX- (double) getNameWidth() /2), (int)Math.round(renderZ+8),
+                                nameColor,
+                                nameColor,
+                                true,
+                                false,
+                                ctx.scissorStack.peek()
+                        )
+                );
+
+                if (ShireClient.CONFIG.debug.get()) ctx.guiRenderState.addText(
+                        new GuiTextRenderState(
+                                Minecraft.getInstance().font,
+                                FormattedCharSequence.forward(String.valueOf(scale > 1 ? 255 : (int)(((scale-0.5)*2) * 255) ), Style.EMPTY),
+                                mat,
+                                (int)Math.round(renderX- (double) getNameWidth() /2), (int)Math.round(renderZ+16),
+                                WHITE,
+                                WHITE,
+                                true,
+                                false,
+                                ctx.scissorStack.peek()
+                        )
+                );
+            }
         }
     }
 
@@ -488,6 +574,8 @@ public class MapRenderer {
 
             int x = regionKey.left*REGION_WIDTH;
             int z = regionKey.right*REGION_HEIGHT;
+
+            renderPose.set(ctx.pose());
 
             ctx.guiRenderState.addGuiElement(
                     new BlitRenderState(
