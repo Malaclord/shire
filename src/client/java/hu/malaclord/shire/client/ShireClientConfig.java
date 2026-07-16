@@ -41,6 +41,11 @@ public class ShireClientConfig extends Config {
             true,
             "Show railway lines on Xaero's world map"
     ));
+    public ConfigOption<Integer> xaeroRailMapLinesWidth = addOption(IntConfigOption.integer(this,
+            "xaero.rail_map.lines.width",
+            1,
+            "Show railway lines on Xaero's world map"
+    ));
     public ConfigOption<Double> xaeroRailMapLinesFadeStart = addOption(DoubleConfigOption.doubleOption(this,
             "xaero.rail_map.lines.fade.start",
             0.25,

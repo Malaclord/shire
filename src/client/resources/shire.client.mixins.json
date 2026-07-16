@@ -8,12 +8,16 @@
     "CarHorseMixin",
     "MinecartModelMixin",
     "XaeroFullscreenMapAccessor",
-    "XaeroFullscreenMapMixin"
+    "XaeroFullscreenMapMixin",
+    "CameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "overwrites": {
     "requireAnnotations": true
+  },
+  "mixinextras": {
+    "minVersion": "0.5.4"
   }
 }
