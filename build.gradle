@@ -23,8 +23,8 @@ loom {
     runs {
         clientLogin {
             client()
-            ideConfigGenerated = true
-            programArgs.addAll("--launch_target", "net.fabricmc.loader.impl.launch.knot.KnotClient")
+            getGenerateRunConfig().set(true)
+            getProgramArguments().addAll("--launch_target", "net.fabricmc.loader.impl.launch.knot.KnotClient")
             mainClass.set("net.covers1624.devlogin.DevLogin")
         }
     }

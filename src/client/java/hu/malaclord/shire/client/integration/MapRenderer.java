@@ -237,7 +237,7 @@ public class MapRenderer {
     );
 
     private static final BiFunction<Identifier, Boolean, RenderType> TEXT = Util.memoize(
-            (texture, b) -> RenderType.create("text", RenderSetup.builder(RenderPipelines.TEXT).withTexture("Sampler0",texture).useLightmap().bufferSize(786432).createRenderSetup())
+            (texture, b) -> RenderType.create("text", RenderSetup.builder(RenderPipelines.TEXT).withTexture("Sampler0",texture).useLightmap()/*.bufferSize(786432)*/.createRenderSetup())
     );
 
     public ResourceKey<Level> world;

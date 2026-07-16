@@ -132,10 +132,10 @@ public class SimpleFiller extends Tool {
 
         if (player.getInventory().getItem(EquipmentSlot.CHEST.getIndex(Inventory.INVENTORY_SIZE)).getItem() != Items.ELYTRA) {
             player.getInventory().setItem(EquipmentSlot.CHEST.getIndex(Inventory.INVENTORY_SIZE), Items.ELYTRA.getDefaultInstance());
-            var screen = client.screen;
+            var screen = client.gui.screen();
 
-            client.setScreen(new InventoryScreen(player));
-            client.setScreen(screen);
+            client.gui.setScreen(new InventoryScreen(player));
+            client.gui.setScreen(screen);
         }
 
         int viewDistance = ShireClient.CONFIG.toolFillerViewDistance.get();

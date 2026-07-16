@@ -1,7 +1,9 @@
 package hu.malaclord.shire.client.tools;
 
+import hu.malaclord.shire.client.util.Couple;
 import hu.malaclord.shire.client.util.OklchColor;
 import hu.malaclord.shire.client.util.SimpleStructure;
+import hu.malaclord.shire.client.util.Tuple;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -10,7 +12,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.util.Tuple;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.core.Vec3i;
@@ -122,8 +123,8 @@ public class MapGenerator {
                 var color = requiredMapColors.get(new Vector2i(x, y));
                 if (color == null) continue;
 
-                var mapColor = color.getA();
-                var brightness = color.getB();
+                var mapColor = color.left;
+                var brightness = color.right;
 
                 var blockOptional = MAP_COLOR_BLOCKS.get(mapColor).stream().findFirst();
                 if (blockOptional.isEmpty()) continue;
